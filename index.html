@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PhotoFilter — 自分が撮った写真だけ表示</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+      background: #f2f2f7;
+      color: #1c1c1e;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #fff;
+      padding: 20px 24px;
+      border-bottom: 1px solid #e5e5ea;
+    }
+
+    header h1 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+
+    header p {
+      font-size: 13px;
+      color: #8e8e93;
+      margin-top: 2px;
+    }
+
+    .container { padding: 20px 24px; max-width: 960px; margin: 0 auto; }
+
+    /* ドロップゾーン */
+    .dropzone {
+      background: #fff;
+      border: 2px dashed #c7c7cc;
+      border-radius: 16px;
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .dropzone.dragover {
+      border-color: #007aff;
+      background: #f0f6ff;
+    }
+
+    .dropzone-icon { font-size: 40px; margin-bottom: 12px; }
+
+    .dropzone h2 { font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+
+    .dropzone p { font-size: 14px; color: #8e8e93; }
+
+    .dropzone input { display: none; }
+
+    .btn {
+      display: inline-block;
+      margin-top: 16px;
+      padding: 10px 20px;
+      background: #007aff;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn:hover { background: #0066d6; }
+
+    /* デバイス選択 */
+    .device-section {
+      background: #fff;
+      border-radius: 16px;
+      padding: 20px;
+      margin-top: 16px;
+      display: none;
+    }
+
+    .device-section h3 {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: #8e8e93;
+      text-transform: uppercase;
+      font-size: 12px;
+      letter-spacing: 0.5px;
+    }
+
+    .device-list { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .device-chip {
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1.5px solid #e5e5ea;
+      font-size: 14px;
+      cursor: pointer;
+      background: #fff;
+      transition: all 0.15s;
+    }
+
+    .device-chip.selected {
+      border-color: #007aff;
+      background: #007aff;
+      color: #fff;
+    }
+
+    .device-chip.unknown { color: #8e8e93; }
+
+    /* フィルター */
+    .filter-tabs {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .tab {
+      padding: 8px 18px;
+      border-radius: 10px;
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #e5e5ea;
+      color: #3c3c43;
+      transition: all 0.15s;
+    }
+
+    .tab.active { background: #007aff; color: #fff; }
+
+    /* 統計 */
+    .stats {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .stat-card {
+      flex: 1;
+      background: #fff;
+      border-radius: 12px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .stat-num { font-size: 28px; font-weight: 700; }
+    .stat-num.mine { color: #007aff; }
+    .stat-num.others { color: #ff9500; }
+    .stat-num.unknown { color: #8e8e93; }
+    .stat-label { font-size: 12px; color: #8e8e93; margin-top: 2px; }
+
+    /* グリッド */
+    .grid-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 20px;
+      margin-bottom: 12px;
+    }
+
+    .grid-header h3 { font-size: 17px; font-weight: 700; }
+
+    .grid-header span { font-size: 14px; color: #8e8e93; }
+
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 8px;
+    }
+
+    .photo-card {
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+      aspect-ratio: 1;
+      background: #e5e5ea;
+      cursor: pointer;
+    }
+
+    .photo-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .photo-badge {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      backdrop-filter: blur(10px);
+    }
+
+    .badge-mine { background: rgba(0,122,255,0.85); color: #fff; }
+    .badge-others { background: rgba(255,149,0,0.85); color: #fff; }
+    .badge-unknown { background: rgba(142,142,147,0.75); color: #fff; }
+
+    .photo-card .device-label {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 20px 8px 8px;
+      background: linear-gradient(transparent, rgba(0,0,0,0.6));
+      color: #fff;
+      font-size: 11px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 48px;
+      color: #8e8e93;
+      font-size: 15px;
+    }
+
+    /* モーダル */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-overlay.open { display: flex; }
+
+    .modal {
+      background: #1c1c1e;
+      border-radius: 20px;
+      max-width: 90vw;
+      max-height: 90vh;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .modal img {
+      display: block;
+      max-width: 80vw;
+      max-height: 70vh;
+      object-fit: contain;
+    }
+
+    .modal-info {
+      padding: 16px 20px;
+      color: #fff;
+    }
+
+    .modal-info table { width: 100%; border-collapse: collapse; }
+
+    .modal-info td {
+      padding: 4px 0;
+      font-size: 13px;
+    }
+
+    .modal-info td:first-child { color: #8e8e93; width: 100px; }
+
+    .modal-close {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.2);
+      border: none;
+      color: #fff;
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📷 PhotoFilter</h1>
+  <p>自分が撮った写真だけを表示する — EXIFデバイス名フィルタリング</p>
+</header>
+
+<div class="container">
+
+  <!-- ドロップゾーン -->
+  <div class="dropzone" id="dropzone">
+    <div class="dropzone-icon">🖼️</div>
+    <h2>写真をドロップ、または選択</h2>
+    <p>AirDropで受け取ったものも含めて、まとめて選択してください</p>
+    <label>
+      <div class="btn">写真を選択</div>
+      <input type="file" id="fileInput" accept="image/*" multiple>
+    </label>
+  </div>
+
+  <!-- デバイス選択 -->
+  <div class="device-section" id="deviceSection">
+    <h3>自分のデバイスを選択</h3>
+    <div class="device-list" id="deviceList"></div>
+  </div>
+
+  <!-- フィルタータブ -->
+  <div class="filter-tabs" id="filterTabs" style="display:none;">
+    <button class="tab active" data-filter="all">すべて</button>
+    <button class="tab" data-filter="mine">自分の写真</button>
+    <button class="tab" data-filter="others">受け取った写真</button>
+  </div>
+
+  <!-- 統計 -->
+  <div class="stats" id="stats" style="display:none;">
+    <div class="stat-card">
+      <div class="stat-num" id="countAll">0</div>
+      <div class="stat-label">合計</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num mine" id="countMine">0</div>
+      <div class="stat-label">自分の写真</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num others" id="countOthers">0</div>
+      <div class="stat-label">受け取った写真</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num unknown" id="countUnknown">0</div>
+      <div class="stat-label">EXIF不明</div>
+    </div>
+  </div>
+
+  <!-- グリッド -->
+  <div id="gridWrapper" style="display:none;">
+    <div class="grid-header">
+      <h3 id="gridTitle">すべての写真</h3>
+      <span id="gridCount"></span>
+    </div>
+    <div class="photo-grid" id="photoGrid"></div>
+  </div>
+</div>
+
+<!-- モーダル -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <button class="modal-close" id="modalClose">✕</button>
+    <img id="modalImg" src="" alt="">
+    <div class="modal-info">
+      <table id="modalTable"></table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── EXIF パーサー（軽量・依存なし）──────────────────────────────
+function readExif(file) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const view = new DataView(e.target.result);
+        if (view.getUint16(0) !== 0xFFD8) { resolve({}); return; }
+
+        let offset = 2;
+        while (offset < view.byteLength) {
+          if (view.getUint8(offset) !== 0xFF) break;
+          const marker = view.getUint8(offset + 1);
+          const len = view.getUint16(offset + 2);
+
+          if (marker === 0xE1) {
+            const exif = parseExifSegment(view, offset + 4, len - 2);
+            resolve(exif);
+            return;
+          }
+          offset += 2 + len;
+        }
+        resolve({});
+      } catch { resolve({}); }
+    };
+    reader.readAsArrayBuffer(file.slice(0, 64 * 1024));
+  });
+}
+
+function parseExifSegment(view, start, length) {
+  const header = String.fromCharCode(...new Uint8Array(view.buffer, start, 4));
+  if (header !== 'Exif') return {};
+
+  const tiffStart = start + 6;
+  const endian = view.getUint16(tiffStart);
+  const le = endian === 0x4949;
+  const get16 = o => view.getUint16(tiffStart + o, le);
+  const get32 = o => view.getUint32(tiffStart + o, le);
+  const getString = (o, len) => {
+    let s = '';
+    for (let i = 0; i < len - 1; i++) {
+      const c = view.getUint8(tiffStart + o + i);
+      if (c === 0) break;
+      s += String.fromCharCode(c);
+    }
+    return s.trim();
+  };
+
+  const ifdOffset = get32(4);
+  const count = get16(ifdOffset);
+  const result = {};
+  const tagNames = { 0x010F: 'Make', 0x0110: 'Model', 0x0132: 'DateTime', 0x013B: 'Artist' };
+
+  for (let i = 0; i < count; i++) {
+    const base = ifdOffset + 2 + i * 12;
+    const tag = get16(base);
+    if (!tagNames[tag]) continue;
+    const type = get16(base + 2);
+    const cnt = get32(base + 4);
+    const valOffset = cnt > 4 ? get32(base + 8) : base + 8;
+    if (type === 2) result[tagNames[tag]] = getString(valOffset, cnt);
+  }
+  return result;
+}
+
+// ── 状態 ──────────────────────────────────────────────────────────
+let photos = [];      // { file, url, exif, category }
+let devices = new Set();
+let myDevices = new Set();
+let currentFilter = 'all';
+
+// ── ドロップ＆ファイル選択 ────────────────────────────────────────
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', e => { e.preventDefault(); dropzone.classList.remove('dragover'); loadFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', e => loadFiles(e.target.files));
+
+async function loadFiles(files) {
+  photos = [];
+  devices = new Set();
+
+  for (const file of files) {
+    if (!file.type.startsWith('image/')) continue;
+    const url = URL.createObjectURL(file);
+    const exif = await readExif(file);
+    const deviceKey = [exif.Make, exif.Model].filter(Boolean).join(' ') || null;
+    if (deviceKey) devices.add(deviceKey);
+    photos.push({ file, url, exif, deviceKey, category: 'unknown' });
+  }
+
+  renderDeviceSection();
+  updateCategories();
+  renderAll();
+}
+
+// ── デバイス選択 ─────────────────────────────────────────────────
+function renderDeviceSection() {
+  const section = document.getElementById('deviceSection');
+  const list = document.getElementById('deviceList');
+
+  if (devices.size === 0) { section.style.display = 'none'; return; }
+
+  section.style.display = 'block';
+  list.innerHTML = '';
+
+  devices.forEach(d => {
+    const chip = document.createElement('button');
+    chip.className = 'device-chip' + (myDevices.has(d) ? ' selected' : '');
+    chip.textContent = d;
+    chip.addEventListener('click', () => {
+      if (myDevices.has(d)) myDevices.delete(d);
+      else myDevices.add(d);
+      chip.classList.toggle('selected');
+      updateCategories();
+      renderGrid();
+      renderStats();
+    });
+    list.appendChild(chip);
+  });
+
+  // EXIF不明のチップ
+  const unknownCount = photos.filter(p => !p.deviceKey).length;
+  if (unknownCount > 0) {
+    const chip = document.createElement('span');
+    chip.className = 'device-chip unknown';
+    chip.textContent = `EXIF不明 ${unknownCount}枚`;
+    list.appendChild(chip);
+  }
+}
+
+function updateCategories() {
+  photos.forEach(p => {
+    if (!p.deviceKey) p.category = 'unknown';
+    else if (myDevices.has(p.deviceKey)) p.category = 'mine';
+    else p.category = 'others';
+  });
+}
+
+// ── レンダリング ──────────────────────────────────────────────────
+function renderAll() {
+  document.getElementById('filterTabs').style.display = photos.length ? 'flex' : 'none';
+  document.getElementById('stats').style.display = photos.length ? 'flex' : 'none';
+  document.getElementById('gridWrapper').style.display = photos.length ? 'block' : 'none';
+  renderStats();
+  renderGrid();
+}
+
+function renderStats() {
+  document.getElementById('countAll').textContent = photos.length;
+  document.getElementById('countMine').textContent = photos.filter(p => p.category === 'mine').length;
+  document.getElementById('countOthers').textContent = photos.filter(p => p.category === 'others').length;
+  document.getElementById('countUnknown').textContent = photos.filter(p => p.category === 'unknown').length;
+}
+
+function renderGrid() {
+  const filtered = currentFilter === 'all' ? photos : photos.filter(p => p.category === currentFilter);
+  const grid = document.getElementById('photoGrid');
+  const title = document.getElementById('gridTitle');
+  const count = document.getElementById('gridCount');
+
+  const labels = { all: 'すべての写真', mine: '自分の写真', others: '受け取った写真' };
+  title.textContent = labels[currentFilter];
+  count.textContent = `${filtered.length}枚`;
+
+  if (filtered.length === 0) {
+    grid.innerHTML = '<div class="empty">該当する写真がありません</div>';
+    return;
+  }
+
+  grid.innerHTML = '';
+  filtered.forEach((photo, idx) => {
+    const card = document.createElement('div');
+    card.className = 'photo-card';
+    card.innerHTML = `
+      <img src="${photo.url}" alt="${photo.file.name}" loading="lazy">
+      <span class="photo-badge badge-${photo.category}">${photo.category === 'mine' ? '自分' : photo.category === 'others' ? '受信' : '不明'}</span>
+      <div class="device-label">${photo.deviceKey || 'EXIF情報なし'}</div>
+    `;
+    card.addEventListener('click', () => openModal(photo));
+    grid.appendChild(card);
+  });
+}
+
+// ── タブ切替 ──────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    currentFilter = tab.dataset.filter;
+    renderGrid();
+  });
+});
+
+// ── モーダル ──────────────────────────────────────────────────────
+function openModal(photo) {
+  document.getElementById('modalImg').src = photo.url;
+  const rows = [
+    ['ファイル名', photo.file.name],
+    ['サイズ', (photo.file.size / 1024).toFixed(0) + ' KB'],
+    ['Make', photo.exif.Make || '—'],
+    ['Model', photo.exif.Model || '—'],
+    ['撮影日時', photo.exif.DateTime || '—'],
+    ['判定', photo.category === 'mine' ? '✅ 自分の写真' : photo.category === 'others' ? '📥 受け取った写真' : '❓ 不明'],
+  ];
+  document.getElementById('modalTable').innerHTML = rows.map(([k, v]) =>
+    `<tr><td>${k}</td><td>${v}</td></tr>`
+  ).join('');
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+document.getElementById('modalClose').addEventListener('click', () => {
+  document.getElementById('modalOverlay').classList.remove('open');
+});
+document.getElementById('modalOverlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('modalOverlay'))
+    document.getElementById('modalOverlay').classList.remove('open');
+});
+</script>
+</body>
+</html>
